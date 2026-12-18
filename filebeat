@@ -1,0 +1,36 @@
+filebeat.inputs:
+  - type: filestream
+    id: aws-cloudtrail
+    enabled: true
+    paths:
+      - /var/log/sample/*.json
+    parsers:
+      - ndjson:
+          target: ""
+          add_error_key: true
+    fields:
+      dataset_name: aws_cloudtrail
+    fields_under_root: true
+
+  - type: aws-s3
+    enabled: true
+    non_aws_bucket_name: graduation-project-logs-tf
+    endpoint: http://localstack-s3:4566
+    path_style: true
+    region: us-east-1
+    access_key_id: test
+    secret_access_key: test
+    number_of_workers: 1
+    bucket_list_interval: 60s
+    bucket_list_prefix: AWSLogs/000000000000/CloudTrail/
+    start_timestamp: "2026-12-12T17:07:00Z"
+    expand_event_list_from_field: Records
+    content_type: application/json
+    fields:
+      dataset_name: aws_cloudtrail
+    fields_under_root: true
+
+output.logstash:
+  hosts: ["logstash:5044"]
+
+logging.level: info
