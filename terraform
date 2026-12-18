@@ -1,0 +1,99 @@
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+  }
+}
+
+provider "aws" {
+  region     = "us-east-1"
+  access_key = "test"
+  secret_key = "test"
+
+  s3_use_path_style           = true
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_requesting_account_id  = true
+
+  endpoints {
+    s3         = "http://localhost:4566"
+    iam        = "http://localhost:4566"
+    ec2        = "http://localhost:4566"
+    cloudtrail = "http://localhost:4566"
+  }
+}
+resource "aws_s3_bucket" "logs" {
+  bucket = "graduation-project-logs-tf"
+}
+# IAM Policy
+resource "aws_iam_policy" "cloud_logs_policy" {
+  name        = "GraduationCloudLogsPolicy"
+  description = "Allow access to the graduation project logs bucket"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:ListBucket",
+          "s3:GetObject",
+          "s3:PutObject"
+        ]
+        Resource = [
+          aws_s3_bucket.logs.arn,
+          "${aws_s3_bucket.logs.arn}/*"
+        ]
+      }
+    ]
+  })
+}
+
+# CloudTrail Bucket Policy
+resource "aws_s3_bucket_policy" "cloudtrail_policy" {
+  bucket = aws_s3_bucket.logs.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AWSCloudTrailAclCheck"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudtrail.amazonaws.com"
+        }
+        Action   = "s3:GetBucketAcl"
+        Resource = aws_s3_bucket.logs.arn
+      },
+      {
+        Sid    = "AWSCloudTrailWrite"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudtrail.amazonaws.com"
+        }
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.logs.arn}/AWSLogs/*"
+        Condition = {
+          StringEquals = {
+            "s3:x-amz-acl" = "bucket-owner-full-control"
+          }
+        }
+      }
+    ]
+  })
+}
+
+# CloudTrail
+resource "aws_cloudtrail" "graduation_trail" {
+  name                          = "graduation-cloud-trail"
+  s3_bucket_name                = aws_s3_bucket.logs.id
+  include_global_service_events = true
+  is_multi_region_trail         = false
+  enable_logging                = true
+
+  depends_on = [
+    aws_s3_bucket_policy.cloudtrail_policy
+  ]
+}
